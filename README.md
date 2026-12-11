@@ -12,10 +12,6 @@
 
 <p align="center"><a href="docs/demo.mp4">Watch the full-quality demo</a></p>
 
-<p align="center">
-  <img src="docs/screenshot.png" width="800" alt="Slate showing today's goals, time worked and the day's log">
-</p>
-
 ## Features
 
 - **One page per day.** The sidebar lists today plus every past day you've written in, grouped like Notes.
@@ -85,7 +81,6 @@ scripts/
   build-app.sh           Builds build/Slate.app
   make-demo.swift        Turns demo keyframes into docs/demo.mp4 and demo.gif
 docs/
-  screenshot.png         Screenshot for this README
   demo.mp4, demo.gif     Demo video
 ```
 
