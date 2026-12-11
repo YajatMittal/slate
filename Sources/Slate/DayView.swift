@@ -420,6 +420,9 @@ struct NotesEditor: View {
                 .hidden()
             TextEditor(text: $text)
                 .font(.system(size: 14))
+                // Same off-white label color Notes uses for its body text.
+                .foregroundStyle(Color(nsColor: .labelColor))
+                .tint(Theme.accent)
                 .lineSpacing(3)
                 .scrollContentBackground(.hidden)
                 .scrollDisabled(true)
