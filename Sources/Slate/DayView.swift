@@ -137,17 +137,27 @@ struct DayView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 if running.kind == .task {
-                    Button("Take a Break") { store.startBreak(in: dayID) }
-                    Button("Done") { store.stopAll() }
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.return, modifiers: [.command])
+                    Button { store.startBreak(in: dayID) } label: {
+                        Label("Take a Break", systemImage: "cup.and.saucer.fill")
+                    }
+                    .buttonStyle(PillButtonStyle())
+                    Button { store.stopAll() } label: {
+                        Label("Done", systemImage: "checkmark")
+                    }
+                    .buttonStyle(PillButtonStyle(prominent: true))
+                    .keyboardShortcut(.return, modifiers: [.command])
                 } else {
                     if let resume = store.taskToResume() {
-                        Button("Back to \(resume.title)") { store.startTask(resume.title, in: dayID) }
-                            .lineLimit(1)
+                        Button { store.startTask(resume.title, in: dayID) } label: {
+                            Label("Back to \(resume.title)", systemImage: "arrow.uturn.backward")
+                        }
+                        .buttonStyle(PillButtonStyle())
+                        .frame(maxWidth: 220, alignment: .trailing)
                     }
-                    Button("End Break") { store.stopAll() }
-                        .buttonStyle(.borderedProminent)
+                    Button { store.stopAll() } label: {
+                        Label("End Break", systemImage: "stop.fill")
+                    }
+                    .buttonStyle(PillButtonStyle(prominent: true))
                 }
             } else {
                 Image(systemName: "play.fill")
@@ -158,10 +168,15 @@ struct DayView: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 14))
                     .onSubmit(start)
-                Button("Break") { store.startBreak(in: dayID) }
-                Button("Start", action: start)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(newTask.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button { store.startBreak(in: dayID) } label: {
+                    Label("Break", systemImage: "cup.and.saucer.fill")
+                }
+                .buttonStyle(PillButtonStyle())
+                Button(action: start) {
+                    Label("Start", systemImage: "play.fill")
+                }
+                .buttonStyle(PillButtonStyle(prominent: true))
+                .disabled(newTask.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         .controlSize(.regular)
