@@ -13,7 +13,8 @@ fi
 swift build -c release
 
 APP=build/Slate.app
-rm -rf "$APP"
+# Update the bundle in place rather than deleting it, so the Dock and Finder
+# keep their link to it and don't lose the icon.
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/Slate" "$APP/Contents/MacOS/Slate"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
@@ -28,5 +29,9 @@ done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$ICONSET"
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true
+
+# Tell macOS the app changed so it picks up the current icon.
+touch "$APP"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" >/dev/null 2>&1 || true
 
 echo "Built $APP"

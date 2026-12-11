@@ -223,48 +223,14 @@ struct DayView: View {
     private func log(now: Date) -> some View {
         if !day.entries.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                sectionTitle("Log").padding(.bottom, 4)
-                ForEach(Array(day.entries.enumerated()), id: \.element.id) { index, entry in
-                    HStack(spacing: 14) {
-                        Text(range(entry))
-                            .font(.system(size: 13).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .frame(width: 140, alignment: .leading)
-                        if entry.kind == .breakTime {
-                            Label("Break", systemImage: "cup.and.saucer")
-                                .font(.system(size: 14))
-                                .foregroundStyle(.secondary)
-                        } else {
-                            Text(entry.title).font(.system(size: 14))
-                        }
-                        Spacer()
-                        Text(Fmt.duration(entry.duration(at: now)))
-                            .font(.system(size: 13, design: .rounded).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 9)
-                    .overlay(alignment: .bottom) {
-                        if index < day.entries.count - 1 {
-                            Rectangle().fill(Theme.hairline).frame(height: 1)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture(count: 2) { editing = entry }
-                    .contextMenu {
-                        Button("Edit…") { editing = entry }
-                        Button("Delete", role: .destructive) {
-                            store.update(dayID) { $0.entries.removeAll { $0.id == entry.id } }
-                        }
-                    }
-                }
+                sectionTitle("Log").padding(.bottom, 2)
+                LogTimeline(entries: day.entries, now: now,
+                            onEdit: { editing = $0 },
+                            onDelete: { entry in
+                                store.update(dayID) { $0.entries.removeAll { $0.id == entry.id } }
+                            })
             }
         }
-    }
-
-    private func range(_ entry: Entry) -> String {
-        let start = Fmt.time(entry.start)
-        guard let end = entry.end else { return "\(start) – now" }
-        return "\(start) – \(Fmt.time(end))"
     }
 
     // MARK: Notes
@@ -436,5 +402,89 @@ struct NotesEditor: View {
         }
         .frame(minHeight: 120, alignment: .topLeading)
         .padding(.leading, -5) // line the text up with the "Notes" heading
+    }
+}
+
+/// The day's log: one row per entry with the time range, what it was, and
+/// how long it took. Rows get a soft highlight on hover.
+struct LogTimeline: View {
+    let entries: [Entry]
+    let now: Date
+    var onEdit: (Entry) -> Void
+    var onDelete: (Entry) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                LogRow(entry: entry, now: now, showDivider: index < entries.count - 1,
+                       onEdit: onEdit, onDelete: onDelete)
+            }
+        }
+        .padding(.horizontal, -10) // rows pad themselves so the hover fill has room
+    }
+}
+
+private struct LogRow: View {
+    let entry: Entry
+    let now: Date
+    let showDivider: Bool
+    var onEdit: (Entry) -> Void
+    var onDelete: (Entry) -> Void
+    @State private var hovering = false
+
+    private var isBreak: Bool { entry.kind == .breakTime }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            timeRange
+                .font(.system(size: 13).monospacedDigit())
+                .frame(width: 150, alignment: .leading)
+
+            if isBreak {
+                Label("Break", systemImage: "cup.and.saucer")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(entry.title)
+                    .font(.system(size: 14, weight: entry.isRunning ? .medium : .regular))
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 12)
+
+            Text(Fmt.duration(entry.duration(at: now)))
+                .font(.system(size: 13, design: .rounded).monospacedDigit())
+                .foregroundStyle(entry.isRunning ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.secondary))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 11)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.primary.opacity(hovering ? 0.05 : 0))
+        )
+        .overlay(alignment: .bottom) {
+            if showDivider {
+                Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1)
+                    .padding(.horizontal, 10)
+                    .opacity(hovering ? 0 : 1)
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture(count: 2) { onEdit(entry) }
+        .contextMenu {
+            Button("Edit…") { onEdit(entry) }
+            Button("Delete", role: .destructive) { onDelete(entry) }
+        }
+    }
+
+    private var timeRange: Text {
+        let start = Text(Fmt.time(entry.start)).foregroundStyle(.secondary)
+        let dash = Text("  –  ").foregroundStyle(.tertiary)
+        if let end = entry.end {
+            return start + dash + Text(Fmt.time(end)).foregroundStyle(.secondary)
+        }
+        return start + dash + Text("now").foregroundStyle(Theme.accent)
     }
 }
