@@ -6,11 +6,7 @@
 
 <p align="center">A quiet macOS app for logging your day: your goals, when you start and stop work, your breaks, and how the day went.</p>
 
-<p align="center">
-  <img src="docs/demo.gif" width="800" alt="Demo: adding a goal, starting a task, taking a break and writing a note in Slate">
-</p>
-
-<p align="center"><a href="docs/demo.mp4">Watch the full-quality demo</a></p>
+https://github.com/user-attachments/assets/64db3ab8-b3ea-478a-bfe0-6f567b45e043
 
 ## Features
 
@@ -79,9 +75,9 @@ Resources/
   AppIcon-1024.png       App icon (turned into an .icns at build time)
 scripts/
   build-app.sh           Builds build/Slate.app
-  make-demo.swift        Turns demo keyframes into docs/demo.mp4 and demo.gif
+  make-demo.swift        Turns demo keyframes into docs/demo.mp4
 docs/
-  demo.mp4, demo.gif     Demo video
+  demo.mp4               Demo video
 ```
 
 ## Development notes
@@ -98,7 +94,9 @@ docs/
 
   ```bash
   SLATE_DEMO=/tmp/slate-demo SLATE_DATA=/tmp/sample.json .build/debug/Slate
-  swift scripts/make-demo.swift /tmp/slate-demo docs/demo.mp4 docs/demo.gif
+  swift scripts/make-demo.swift /tmp/slate-demo docs/demo.mp4
   ```
 
   The click positions in `Demo.swift` assume a 1000 x 860 window and the sample data used for the current video.
+
+  GitHub only plays videos that were uploaded through its website, so to update the one at the top of this README, drag the new `docs/demo.mp4` into the README editor on github.com and swap in the link it gives you.
