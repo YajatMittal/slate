@@ -1,5 +1,6 @@
 // Turns the keyframes from a demo run into a Screen Studio style video:
-// the window on a gradient, a smooth cursor, click ripples and gentle zooms.
+// a title card with the logo, then the window on a gradient with a smooth
+// cursor, click ripples and gentle zooms, then the title card again.
 //
 //   swift scripts/make-demo.swift <frames-folder> <out.mp4> [out.gif]
 //
@@ -166,6 +167,67 @@ func render(_ s: Shot, into ctx: CGContext) {
     ctx.restoreGState()
 }
 
+// MARK: Title card
+
+let iconImage: CGImage = {
+    let url = URL(fileURLWithPath: CommandLine.arguments[0])
+        .deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Resources/AppIcon-1024.png")
+    let fallback = URL(fileURLWithPath: "Resources/AppIcon-1024.png")
+    let src = CGImageSourceCreateWithURL(url as CFURL, nil) ?? CGImageSourceCreateWithURL(fallback as CFURL, nil)!
+    return CGImageSourceCreateImageAtIndex(src, 0, nil)!
+}()
+
+/// The logo, name and tagline. `t` runs 0 to 1 through the reveal; `fade` scales everything.
+func renderCard(t: Double, fade: Double, into ctx: CGContext) {
+    ctx.draw(background, in: CGRect(x: 0, y: 0, width: W, height: H))
+    let cx = Double(W) / 2, cy = Double(H) / 2
+
+    // Icon pops in with a little overshoot
+    let it = smooth(t / 0.45)
+    let pop = it < 1 ? lerp(0.6, 1.0, it) + 0.06 * sin(.pi * it) : 1
+    // Draw just the rounded tile (the PNG's own margin and baked shadow look
+    // like a dark box on this background), with a soft shadow of our own.
+    let tileSize = 250 * pop
+    let tile = CGRect(x: cx - tileSize / 2, y: cy + 110 - tileSize / 2, width: tileSize, height: tileSize)
+    let tilePath = CGPath(roundedRect: tile, cornerWidth: tileSize * 0.27, cornerHeight: tileSize * 0.27, transform: nil)
+    ctx.saveGState()
+    ctx.setAlpha(CGFloat(it * fade))
+    ctx.setShadow(offset: CGSize(width: 0, height: -14), blur: 40, color: rgb(0x000000, 0.35))
+    ctx.addPath(tilePath); ctx.setFillColor(rgb(0x1C2233)); ctx.fillPath()
+    ctx.setShadow(offset: .zero, blur: 0, color: nil)
+    ctx.addPath(tilePath); ctx.clip()
+    ctx.interpolationQuality = .high
+    // The tile fills the middle 824 of the icon's 1024 px.
+    let px = Double(iconImage.width) / 1024
+    let inner = iconImage.cropping(to: CGRect(x: 101 * px, y: 101 * px, width: 822 * px, height: 822 * px))!
+    ctx.draw(inner, in: tile)
+    ctx.restoreGState()
+
+    // Name and tagline slide up and fade in
+    let gfx = NSGraphicsContext(cgContext: ctx, flipped: false)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = gfx
+    func line(_ text: String, size: CGFloat, weight: NSFont.Weight, color: NSColor, y: Double, start: Double, kern: CGFloat) {
+        let lt = smooth((t - start) / 0.35)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: size, weight: weight),
+            .foregroundColor: color.withAlphaComponent(CGFloat(lt * fade) * color.alphaComponent),
+            .kern: kern,
+        ]
+        let str = NSAttributedString(string: text, attributes: attrs)
+        let sz = str.size()
+        str.draw(at: NSPoint(x: cx - sz.width / 2, y: y - 18 * (1 - lt)))
+    }
+    line("Slate", size: 92, weight: .bold, color: .white, y: cy - 175, start: 0.25, kern: -1.5)
+    line("A quiet daily log for your Mac", size: 34, weight: .regular,
+         color: NSColor(white: 1, alpha: 0.72), y: cy - 235, start: 0.45, kern: 0)
+    NSGraphicsContext.restoreGraphicsState()
+}
+
+let cardIn = Int(2.2 * fps)       // opening card length
+let cardOut = Int(2.4 * fps)      // closing card length
+
 // MARK: Video
 
 try? FileManager.default.removeItem(at: mp4URL)
@@ -182,8 +244,21 @@ writer.add(input)
 writer.startWriting()
 writer.startSession(atSourceTime: .zero)
 
+enum Frame { case card(t: Double, fade: Double), shot(Shot) }
+var frames: [Frame] = []
+for f in 0..<cardIn {
+    let t = Double(f) / fps
+    // Hold, then fade the card out as the app fades in.
+    frames.append(.card(t: t / 1.4, fade: 1 - smooth((t - 1.8) / 0.4)))
+}
+frames += shots.map { .shot($0) }
+for f in 0..<cardOut {
+    let t = Double(f) / fps
+    frames.append(.card(t: t / 1.4, fade: 1))
+}
+
 var gifFrames: [CGImage] = []
-for (n, shot) in shots.enumerated() {
+for (n, frame) in frames.enumerated() {
     while !input.isReadyForMoreMediaData { usleep(2000) }
     var pb: CVPixelBuffer?
     CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &pb)
@@ -192,7 +267,10 @@ for (n, shot) in shots.enumerated() {
     let ctx = CGContext(data: CVPixelBufferGetBaseAddress(buf), width: W, height: H, bitsPerComponent: 8,
                         bytesPerRow: CVPixelBufferGetBytesPerRow(buf), space: space,
                         bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
-    render(shot, into: ctx)
+    switch frame {
+    case let .card(t, fade): renderCard(t: t, fade: fade, into: ctx)
+    case let .shot(shot): render(shot, into: ctx)
+    }
     if gifURL != nil && n % 3 == 0, let img = ctx.makeImage() { gifFrames.append(img) }
     CVPixelBufferUnlockBaseAddress(buf, [])
     adaptor.append(buf, withPresentationTime: CMTime(value: CMTimeValue(n), timescale: CMTimeScale(fps)))
@@ -201,7 +279,7 @@ input.markAsFinished()
 let done = DispatchSemaphore(value: 0)
 writer.finishWriting { done.signal() }
 done.wait()
-print("Wrote \(mp4URL.path): \(shots.count) frames, \(String(format: "%.1f", Double(shots.count) / fps))s")
+print("Wrote \(mp4URL.path): \(frames.count) frames, \(String(format: "%.1f", Double(frames.count) / fps))s")
 
 // MARK: GIF (10 fps, 800 px wide) for the README
 

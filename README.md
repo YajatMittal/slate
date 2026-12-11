@@ -7,6 +7,12 @@
 <p align="center">A quiet macOS app for logging your day: your goals, when you start and stop work, your breaks, and how the day went.</p>
 
 <p align="center">
+  <img src="docs/demo.gif" width="800" alt="Demo: adding a goal, starting a task, taking a break and writing a note in Slate">
+</p>
+
+<p align="center"><a href="docs/demo.mp4">Watch the full-quality demo</a></p>
+
+<p align="center">
   <img src="docs/screenshot.png" width="800" alt="Slate showing today's goals, time worked and the day's log">
 </p>
 
@@ -71,13 +77,16 @@ Sources/Slate/
   Formatting.swift       Durations, times and day names
   Theme.swift            Colors
   Snapshot.swift         Debug only: renders the window to a PNG
+  Demo.swift             Debug only: plays a scripted demo and saves keyframes
 Resources/
   Info.plist             App bundle settings
   AppIcon-1024.png       App icon (turned into an .icns at build time)
 scripts/
   build-app.sh           Builds build/Slate.app
+  make-demo.swift        Turns demo keyframes into docs/demo.mp4 and demo.gif
 docs/
   screenshot.png         Screenshot for this README
+  demo.mp4, demo.gif     Demo video
 ```
 
 ## Development notes
@@ -90,3 +99,11 @@ docs/
   SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift build
   SLATE_DATA=/tmp/sample.json SLATE_SNAPSHOT=/tmp/shot.png .build/debug/Slate
   ```
+- To remake the demo video, run the scripted demo against a copy of some sample data, then render it:
+
+  ```bash
+  SLATE_DEMO=/tmp/slate-demo SLATE_DATA=/tmp/sample.json .build/debug/Slate
+  swift scripts/make-demo.swift /tmp/slate-demo docs/demo.mp4 docs/demo.gif
+  ```
+
+  The click positions in `Demo.swift` assume a 1000 x 860 window and the sample data used for the current video.
