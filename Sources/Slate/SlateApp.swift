@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         #if DEBUG
         Snapshot.scheduleIfRequested()
+        Demo.runIfRequested()
         #endif
     }
 

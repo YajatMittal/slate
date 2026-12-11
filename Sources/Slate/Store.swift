@@ -12,7 +12,15 @@ final class Store {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private let fileURL: URL
 
+    #if DEBUG
+    /// Lets the debug demo script reach the store.
+    static weak var current: Store?
+    #endif
+
     init() {
+        #if DEBUG
+        defer { Store.current = self }
+        #endif
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let folder = support.appendingPathComponent("Slate", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
