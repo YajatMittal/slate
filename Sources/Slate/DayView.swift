@@ -1,0 +1,394 @@
+import SwiftUI
+
+struct DayView: View {
+    let dayID: String
+    @Environment(Store.self) private var store
+
+    @State private var newGoal = ""
+    @State private var newTask = ""
+    @State private var editing: Entry?
+    @State private var titleDraft = ""
+    @FocusState private var titleFocused: Bool
+
+    private var day: Day { store.day(dayID) }
+    private var isToday: Bool { dayID == DayKey.today }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 30) {
+                header
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    VStack(alignment: .leading, spacing: 30) {
+                        progress(now: context.date)
+                        if isToday { nowBar(now: context.date) }
+                    }
+                }
+                goals
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    log(now: context.date)
+                }
+                notes
+            }
+            .frame(maxWidth: 640, alignment: .leading)
+            .padding(.horizontal, 48)
+            .padding(.top, 8)
+            .padding(.bottom, 48)
+            .frame(maxWidth: .infinity)
+        }
+        .sheet(item: $editing) { entry in
+            EntryEditor(entry: entry) { updated in
+                store.update(dayID) { day in
+                    if let i = day.entries.firstIndex(where: { $0.id == updated.id }) {
+                        day.entries[i] = updated
+                        day.entries.sort { $0.start < $1.start }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text(day.date.formatted(.dateTime.weekday(.wide).month(.wide).day().year()))
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+            // Vertical axis lets the field grow to the big font instead of clipping it.
+            TextField(Fmt.defaultName(day), text: $titleDraft, axis: .vertical)
+                .lineLimit(1...2)
+                .textFieldStyle(.plain)
+                .font(.system(size: 30, weight: .bold))
+                .focused($titleFocused)
+                .onSubmit { titleFocused = false }
+                .onChange(of: titleFocused) { _, focused in if !focused { saveTitle() } }
+                .onAppear { titleDraft = Fmt.name(day) }
+        }
+    }
+
+    /// Clearing the title, or typing the default back, returns to the default name.
+    private func saveTitle() {
+        let trimmed = titleDraft.trimmingCharacters(in: .whitespaces)
+        let custom: String? = (trimmed.isEmpty || trimmed == Fmt.defaultName(day)) ? nil : trimmed
+        if custom != day.title { store.update(dayID) { $0.title = custom } }
+        titleDraft = Fmt.name(day)
+    }
+
+    // MARK: Progress
+
+    private func progress(now: Date) -> some View {
+        let total = day.goals.count
+        let done = day.goalsDone
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 0) {
+                stat("Worked", Fmt.duration(day.workTime(at: now)))
+                divider
+                stat("Breaks", Fmt.duration(day.breakTime(at: now)))
+                divider
+                stat("Goals", total == 0 ? "–" : "\(done) of \(total)")
+            }
+            if total > 0 {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Theme.hairline)
+                        Capsule().fill(Theme.accent)
+                            .frame(width: geo.size.width * CGFloat(done) / CGFloat(total))
+                    }
+                }
+                .frame(height: 5)
+                .animation(.easeOut(duration: 0.25), value: done)
+            }
+        }
+        .padding(18)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private var divider: some View {
+        Rectangle().fill(Theme.hairline).frame(width: 1, height: 34)
+    }
+
+    private func stat(_ label: String, _ value: String) -> some View {
+        VStack(spacing: 3) {
+            Text(value)
+                .font(.system(size: 20, weight: .semibold, design: .rounded).monospacedDigit())
+            Text(label)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: Now bar
+
+    @ViewBuilder
+    private func nowBar(now: Date) -> some View {
+        HStack(spacing: 12) {
+            if let running = store.running?.entry {
+                Image(systemName: running.kind == .task ? "circle.fill" : "cup.and.saucer.fill")
+                    .font(.system(size: running.kind == .task ? 8 : 13))
+                    .foregroundStyle(running.kind == .task ? Theme.accent : .secondary)
+                    .frame(width: 16)
+                Text(running.kind == .task ? running.title : "On a break")
+                    .font(.system(size: 14, weight: .medium))
+                    .lineLimit(1)
+                Text(Fmt.clock(running.duration(at: now)))
+                    .font(.system(size: 14, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if running.kind == .task {
+                    Button("Take a Break") { store.startBreak(in: dayID) }
+                    Button("Done") { store.stopAll() }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.return, modifiers: [.command])
+                } else {
+                    if let resume = store.taskToResume() {
+                        Button("Back to \(resume.title)") { store.startTask(resume.title, in: dayID) }
+                            .lineLimit(1)
+                    }
+                    Button("End Break") { store.stopAll() }
+                        .buttonStyle(.borderedProminent)
+                }
+            } else {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 16)
+                TextField("What are you starting?", text: $newTask)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 14))
+                    .onSubmit(start)
+                Button("Break") { store.startBreak(in: dayID) }
+                Button("Start", action: start)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(newTask.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .controlSize(.regular)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func start() {
+        store.startTask(newTask, in: dayID)
+        newTask = ""
+    }
+
+    // MARK: Goals
+
+    private var goals: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            sectionTitle("Goals")
+            ForEach(day.goals) { goal in
+                GoalRow(goal: goal, dayID: dayID)
+            }
+            HStack(spacing: 10) {
+                Image(systemName: "plus")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 20)
+                TextField("Add a goal", text: $newGoal)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 14))
+                    .onSubmit {
+                        let title = newGoal.trimmingCharacters(in: .whitespaces)
+                        guard !title.isEmpty else { return }
+                        store.update(dayID) { $0.goals.append(Goal(title: title)) }
+                        newGoal = ""
+                    }
+            }
+            .padding(.vertical, 5)
+        }
+    }
+
+    // MARK: Log
+
+    @ViewBuilder
+    private func log(now: Date) -> some View {
+        if !day.entries.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                sectionTitle("Log").padding(.bottom, 4)
+                ForEach(Array(day.entries.enumerated()), id: \.element.id) { index, entry in
+                    HStack(spacing: 14) {
+                        Text(range(entry))
+                            .font(.system(size: 13).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 140, alignment: .leading)
+                        if entry.kind == .breakTime {
+                            Label("Break", systemImage: "cup.and.saucer")
+                                .font(.system(size: 14))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text(entry.title).font(.system(size: 14))
+                        }
+                        Spacer()
+                        Text(Fmt.duration(entry.duration(at: now)))
+                            .font(.system(size: 13, design: .rounded).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 9)
+                    .overlay(alignment: .bottom) {
+                        if index < day.entries.count - 1 {
+                            Rectangle().fill(Theme.hairline).frame(height: 1)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { editing = entry }
+                    .contextMenu {
+                        Button("Edit…") { editing = entry }
+                        Button("Delete", role: .destructive) {
+                            store.update(dayID) { $0.entries.removeAll { $0.id == entry.id } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func range(_ entry: Entry) -> String {
+        let start = Fmt.time(entry.start)
+        guard let end = entry.end else { return "\(start) – now" }
+        return "\(start) – \(Fmt.time(end))"
+    }
+
+    // MARK: Notes
+
+    private var notes: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionTitle("Notes")
+            TextField("Write anything…", text: Binding(
+                get: { day.notes },
+                set: { value in store.update(dayID) { $0.notes = value } }
+            ), axis: .vertical)
+            .textFieldStyle(.plain)
+            .font(.system(size: 14))
+            .lineSpacing(3)
+            .lineLimit(6...)
+        }
+    }
+
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 17, weight: .bold))
+            .padding(.bottom, 4)
+    }
+}
+
+/// A goal you can tick, rename in place, or delete.
+struct GoalRow: View {
+    let goal: Goal
+    let dayID: String
+    @Environment(Store.self) private var store
+    @State private var title = ""
+    @State private var hovering = false
+    @State private var editingTitle = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button {
+                change { $0.isDone.toggle() }
+            } label: {
+                Image(systemName: goal.isDone ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 17))
+                    .foregroundStyle(goal.isDone ? Theme.accent : Color.secondary.opacity(0.6))
+                    .frame(width: 20)
+            }
+            .buttonStyle(.plain)
+
+            if editingTitle {
+                TextField("Goal", text: $title)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 14))
+                    .focused($focused)
+                    .onSubmit { focused = false }
+                    .onChange(of: focused) { _, isFocused in
+                        if !isFocused { commit(); editingTitle = false }
+                    }
+                    .onAppear { focused = true }
+            } else {
+                Text(goal.title)
+                    .font(.system(size: 14))
+                    .strikethrough(goal.isDone, color: .secondary)
+                    .foregroundStyle(goal.isDone ? .secondary : .primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: beginEditing)
+                    .help("Click to edit")
+            }
+
+            if hovering && !editingTitle {
+                Button {
+                    store.update(dayID) { $0.goals.removeAll { $0.id == goal.id } }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .help("Delete goal")
+            }
+        }
+        .padding(.vertical, 5)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Edit") { beginEditing() }
+            Button(goal.isDone ? "Mark as Not Done" : "Mark as Done") { change { $0.isDone.toggle() } }
+            Divider()
+            Button("Delete", role: .destructive) {
+                store.update(dayID) { $0.goals.removeAll { $0.id == goal.id } }
+            }
+        }
+    }
+
+    private func beginEditing() {
+        title = goal.title
+        editingTitle = true
+    }
+
+    /// Saves the edited name. Clearing the name deletes the goal.
+    private func commit() {
+        let trimmed = title.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty {
+            store.update(dayID) { $0.goals.removeAll { $0.id == goal.id } }
+        } else if trimmed != goal.title {
+            change { $0.title = trimmed }
+        }
+    }
+
+    private func change(_ edit: (inout Goal) -> Void) {
+        store.update(dayID) { day in
+            if let i = day.goals.firstIndex(where: { $0.id == goal.id }) { edit(&day.goals[i]) }
+        }
+    }
+}
+
+/// Small sheet for fixing a log entry's name or times.
+struct EntryEditor: View {
+    @State var entry: Entry
+    var onSave: (Entry) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Form {
+            if entry.kind == .task {
+                TextField("Task", text: $entry.title)
+            }
+            DatePicker("Start", selection: $entry.start, displayedComponents: .hourAndMinute)
+            if let end = entry.end {
+                DatePicker("End", selection: Binding(get: { end }, set: { entry.end = $0 }),
+                           in: entry.start..., displayedComponents: .hourAndMinute)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 320)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") { onSave(entry); dismiss() }
+            }
+        }
+    }
+}
