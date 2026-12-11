@@ -257,14 +257,10 @@ struct DayView: View {
     private var notes: some View {
         VStack(alignment: .leading, spacing: 8) {
             sectionTitle("Notes")
-            TextField("Write anything…", text: Binding(
+            NotesEditor(text: Binding(
                 get: { day.notes },
                 set: { value in store.update(dayID) { $0.notes = value } }
-            ), axis: .vertical)
-            .textFieldStyle(.plain)
-            .font(.system(size: 14))
-            .lineSpacing(3)
-            .lineLimit(6...)
+            ))
         }
     }
 
@@ -390,5 +386,37 @@ struct EntryEditor: View {
                 Button("Save") { onSave(entry); dismiss() }
             }
         }
+    }
+}
+
+/// A plain multi-line editor that grows with its text, so the page scrolls
+/// instead of the notes box. Return adds a new line.
+struct NotesEditor: View {
+    @Binding var text: String
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            // Invisible copy of the text that sizes the editor.
+            Text(text.isEmpty ? " " : text + "\n")
+                .font(.system(size: 14))
+                .lineSpacing(3)
+                .padding(.horizontal, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .hidden()
+            TextEditor(text: $text)
+                .font(.system(size: 14))
+                .lineSpacing(3)
+                .scrollContentBackground(.hidden)
+                .scrollDisabled(true)
+            if text.isEmpty {
+                Text("Write anything…")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.tertiary)
+                    .padding(.leading, 5)
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(minHeight: 120, alignment: .topLeading)
+        .padding(.leading, -5) // line the text up with the "Notes" heading
     }
 }

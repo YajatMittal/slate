@@ -14,20 +14,46 @@ struct SidebarView: View {
                                 .listRowSeparator(.hidden)
                         }
                     } header: {
-                        if section.title != "Today" {
+                        if section.title == "Today" {
+                            appHeader
+                        } else {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(section.title)
                                     .font(.system(size: 15, weight: .bold))
                                     .foregroundStyle(.primary)
                                     .padding(.leading, 2)
                                 Rectangle().fill(Theme.hairline).frame(height: 1)
+                                    .padding(.trailing, 10)
                             }
+                            .padding(.top, 10)
+                            .padding(.bottom, 6)
                         }
                     }
                 }
             }
             .listStyle(.sidebar)
+            // Breathing room between the window buttons and the first day.
+            .safeAreaPadding(.top, 10)
         }
+    }
+
+    /// Title block at the top of the sidebar, like the folder name in Notes.
+    private var appHeader: some View {
+        let logged = store.sidebarDays.filter { !$0.isEmpty }.count
+        return VStack(alignment: .leading, spacing: 2) {
+            Text("Slate")
+                .font(.system(size: 24, weight: .bold))
+                .foregroundStyle(.primary)
+            Text(logged == 1 ? "1 day logged" : "\(logged) days logged")
+                .font(.system(size: 12.5))
+                .foregroundStyle(.secondary)
+            Rectangle().fill(Theme.hairline).frame(height: 1)
+                .padding(.trailing, 10)
+                .padding(.top, 10)
+        }
+        .padding(.leading, 2)
+        .padding(.top, 2)
+        .padding(.bottom, 6)
     }
 
     private func row(_ day: Day, now: Date, showDivider: Bool) -> some View {
